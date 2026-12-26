@@ -74,7 +74,8 @@ start_sui_log_collector() {
     # the sole writer avoids inter-process FileHandler and shell append races.
     # -T 1 resumes from the tail if the collector needs to be restarted.
     # shellcheck disable=SC2086
-    /system/bin/logcat -b all -v threadtime -T 1 -f "$SUI_LOG_FILE" -r 1024 -n 1 $SUI_LOGCAT_FILTERS >/dev/null 2>&1 &
+    # The collector must not keep the service watchdog's flock alive after exit.
+    /system/bin/logcat -b all -v threadtime -T 1 -f "$SUI_LOG_FILE" -r 1024 -n 1 $SUI_LOGCAT_FILTERS 9>&- >/dev/null 2>&1 &
     logcat_pid=$!
     echo "$logcat_pid" > "$SUI_LOGCAT_PID_FILE"
     chmod 0600 "$SUI_LOGCAT_PID_FILE" 2>/dev/null

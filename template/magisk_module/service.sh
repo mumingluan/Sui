@@ -1,5 +1,37 @@
 #!/system/bin/sh
 
+# Late-loaded KernelSU can launch services in Android's bootstrap mount view.
+# Enter the runtime view before starting app_process or the log collector.
+if [ -x /data/adb/ksu/bin/busybox ] &&
+    [ "$(getprop ro.build.version.sdk)" -ge 30 ] &&
+    [ ! -r /apex/com.android.art/lib64/libnativeloader.so ]; then
+    attempt=0
+    while [ ! -r /proc/1/root/apex/com.android.art/lib64/libnativeloader.so ] &&
+        [ "$attempt" -lt 90 ]; do
+        sleep 1
+        attempt=$((attempt + 1))
+    done
+    if [ -r /proc/1/root/apex/com.android.art/lib64/libnativeloader.so ]; then
+        exec /system/bin/nsenter -t 1 -m -- /data/adb/ksu/bin/busybox sh "$0" "$@"
+    fi
+    exit 1
+fi
+
+# Manual starts may lack the Android environment inherited by boot services.
+if [ -z "$BOOTCLASSPATH" ]; then
+    for zygote_pid in $(pidof zygote64 zygote); do
+        [ -r "/proc/$zygote_pid/environ" ] || continue
+        for entry in $(tr '\000' '\n' < "/proc/$zygote_pid/environ"); do
+            case "$entry" in
+                ANDROID_ROOT=*|ANDROID_DATA=*|ANDROID_ART_ROOT=*|ANDROID_RUNTIME_ROOT=*|\
+                ANDROID_I18N_ROOT=*|ANDROID_TZDATA_ROOT=*|ANDROID_ASSETS=*|\
+                ANDROID_STORAGE=*|BOOTCLASSPATH=*|DEX2OATBOOTCLASSPATH=*) export "$entry" ;;
+            esac
+        done
+        [ -n "$BOOTCLASSPATH" ] && break
+    done
+fi
+
 MODDIR=${0%/*}
 
 . "$MODDIR/logging.sh"
